@@ -13,7 +13,7 @@ beforeAll(async () => {
 
 const newUser = (overrides = {}) => ({
   name: "Test Person",
-  email: `test.${Math.random().toString(36).slice(2)}@ops.gov.my`,
+  email: `test.${Math.random().toString(36).slice(2)}@example.com`,
   password: "password123",
   role: "staff",
   agencyCode: "KKM",

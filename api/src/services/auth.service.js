@@ -10,7 +10,7 @@ export const login = async ({ email, password, ip, userAgent }) => {
   });
 
   const isValid = !!user && user.status === "active" && (await bcrypt.compare(password, user.password));
-  await recordLoginEvent({ email, userId: user?.id, success: isValid, ip, userAgent });
+  await recordLoginEvent({ user, success: isValid, ip, userAgent });
   if (!isValid) {
     throw new Error("Invalid email or password");
   }

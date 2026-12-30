@@ -71,8 +71,8 @@ export const userService = {
     return response.data; // { data, total, page, limit }
   },
 
-  // Every login attempt (success or failure) with IP + browser, plus the
-  // caller's own IP so the drawer can mark which ones came from this network.
+  // Every login attempt (success or failure) with a masked IP and short
+  // browser label. isYou marks the ones from the caller's own network.
   async getLoginActivity({ page, limit } = {}) {
     const params = {};
     if (page) params.page = page;

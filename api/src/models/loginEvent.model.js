@@ -7,8 +7,8 @@ import { sequelize } from "#config/database.js";
 // sessions apart from other visitors'. Pruned after a short retention
 // window (see loginEvent.service.js) so it never grows unbounded.
 export const LoginEvent = sequelize.define("LoginEvent", {
-  // Whatever was typed into the login form — kept even when it matches no
-  // account, so failed probing attempts are visible too.
+  // Only ever a demo account's email; anything else typed is saved as
+  // "(hidden)" (see loginEvent.service.js).
   email: { type: DataTypes.STRING, allowNull: false },
   userId: { type: DataTypes.INTEGER, allowNull: true },
   success: { type: DataTypes.BOOLEAN, allowNull: false },

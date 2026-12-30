@@ -1,6 +1,6 @@
 import { getAllUsers, generateUsersExcel, createUser, updateUserName, updateUserStatus, changeOwnPassword, changeOwnName, resetUserPassword } from "#services/user.service.js";
 import { getAuditLogs } from "#services/audit.service.js";
-import { getLoginEvents, normalizeIp } from "#services/loginEvent.service.js";
+import { getLoginEvents } from "#services/loginEvent.service.js";
 import { getPendingResetRequests, dismissPasswordResetRequest, getResetRequestHistory } from "#services/passwordResetRequest.service.js";
 import { getScopedAgency } from "#utils/scope.util.js";
 import { parsePagination } from "#utils/pagination.util.js";
@@ -163,18 +163,18 @@ export const listResetRequestHistoryController = async (req, res, next) => {
   }
 };
 
-// Also returns the requester's own IP, so the UI can flag which logins came
-// from the admin's current network vs. someone else's.
+// The requester's IP is compared on the server, so the "You" tag works without
+// sending anyone's full IP to the browser.
 export const listLoginActivityController = async (req, res, next) => {
   try {
     const { page, limit } = parsePagination(req.query, 20);
-    const result = await getLoginEvents({ page, limit });
+    const result = await getLoginEvents({ page, limit, viewerIp: req.ip });
     res.status(200).json({
       data: result.events,
       total: result.total,
       page: result.page,
       limit: result.limit,
-      yourIp: normalizeIp(req.ip),
+      yourIp: result.yourIp,
     });
   } catch (error) {
     next(error);

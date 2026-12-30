@@ -268,8 +268,8 @@
       </div>
     </Teleport>
 
-    <!-- Login Activity slide-over drawer — every login attempt with its IP
-         and browser. The demo accounts are shared publicly, so this (not the
+    <!-- Login Activity slide-over drawer — every login attempt with a
+         masked IP and browser (masked by the API, see loginEvent.service.js). The demo accounts are shared publicly, so this (not the
          Last Login column) is what tells the admin's own sessions apart from
          other visitors': rows from the admin's current IP get a "You" tag. -->
     <Teleport to="body">
@@ -298,19 +298,19 @@
             <ul v-if="loginEvents.length" class="space-y-3 text-xs text-gray-600">
               <li v-for="ev in loginEvents" :key="ev.id" class="pb-3 border-b border-gray-50 last:border-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="font-medium text-gray-800 break-all">{{ ev.User?.name || ev.email }}</span>
+                  <span class="font-medium text-gray-800 break-all">{{ ev.name || "Hidden (not a demo account)" }}</span>
                   <span
                     :class="ev.success ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'"
                     class="text-[10px] px-1.5 py-0.5 rounded"
                   >{{ ev.success ? "Success" : "Failed" }}</span>
                   <span
-                    v-if="ev.ip && ev.ip === loginYourIp"
+                    v-if="ev.isYou"
                     class="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-700"
                   >You</span>
                 </div>
-                <div v-if="ev.User" class="text-gray-400 break-all">{{ ev.email }}</div>
+                <div v-if="ev.email" class="text-gray-400 break-all">{{ ev.email }}</div>
                 <div class="mt-0.5">
-                  <span class="tabular">{{ ev.ip || "Unknown IP" }}</span> · {{ summarizeUserAgent(ev.userAgent) }}
+                  <span class="tabular">{{ ev.ip || "Unknown IP" }}</span> · {{ ev.device }}
                 </div>
                 <div class="text-gray-400 mt-0.5">{{ formatDate(ev.createdAt) }}</div>
               </li>
@@ -522,8 +522,11 @@
               v-model="form.email"
               type="email"
               required
+              placeholder="name@example.com"
+              aria-describedby="new-user-email-hint"
               class="w-full border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent"
             />
+            <p id="new-user-email-hint" class="text-[11px] text-gray-400 mt-1">Must end with @example.com. This is a public demo, so please use a made-up name and email.</p>
           </div>
           <div>
             <label class="block text-xs text-gray-600 mb-1">Temporary Password</label>
@@ -805,27 +808,6 @@ const loadMoreLoginActivity = async () => {
 const openLoginActivityDrawer = () => {
   showLoginActivityDrawer.value = true;
   fetchLoginActivity();
-};
-
-// Just enough of the raw user-agent string to tell devices apart at a
-// glance ("Chrome on Windows") — order matters, since Edge/Opera UAs also
-// contain "Chrome" and every Chromium/iOS UA also contains "Safari".
-const summarizeUserAgent = (ua) => {
-  if (!ua) return "Unknown browser";
-  const browser =
-    /Edg\//.test(ua) ? "Edge" :
-    /OPR\//.test(ua) ? "Opera" :
-    /Firefox\//.test(ua) ? "Firefox" :
-    /Chrome\//.test(ua) ? "Chrome" :
-    /Safari\//.test(ua) ? "Safari" :
-    /PostmanRuntime|curl|axios|node/i.test(ua) ? "API client" : "Other";
-  const os =
-    /Android/.test(ua) ? "Android" :
-    /iPhone|iPad/.test(ua) ? "iOS" :
-    /Windows/.test(ua) ? "Windows" :
-    /Mac OS X/.test(ua) ? "macOS" :
-    /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${browser} on ${os}` : browser;
 };
 
 const showToolbarMenu = ref(false);

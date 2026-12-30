@@ -23,9 +23,19 @@ const nameField = z
   .max(100)
   .refine((v) => !/[<>\u0000-\u001F\u007F]/.test(v), "Name can't contain < or > or control characters.");
 
+// Visitors create users through the public admin login, and every user's email
+// is visible to the next visitor. example.com is reserved for documentation
+// (RFC 2606), so an address there can never be someone's real inbox.
+const newUserEmailField = z
+  .string()
+  .trim()
+  .max(254)
+  .email("Enter a valid email address, like name@example.com.")
+  .refine((v) => /@example\.com$/i.test(v), "Please use a made-up email ending in @example.com. This is a public demo.");
+
 export const createUserSchema = z.object({
   name: nameField,
-  email: z.string().trim().email("Enter a valid email address.").max(254),
+  email: newUserEmailField,
   password: passwordField,
   role: z.enum(["staff", "super_admin"]).optional(),
   agencyCode: z.enum(AGENCY_CODES).nullish(),

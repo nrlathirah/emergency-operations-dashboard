@@ -61,14 +61,14 @@ describe("authentication", () => {
 });
 
 describe("login activity log", () => {
-  it("records successful and failed attempts, visible to the super admin with their own IP", async () => {
+  it("records successful and failed attempts, visible to the super admin with their own masked IP", async () => {
     await request(app).post("/api/auth/login").send({ email: "probe@example.com", password: "x" });
 
     const res = await request(app).get("/api/users/login-activity").set(auth(adminToken));
     expect(res.status).toBe(200);
-    expect(res.body.yourIp).toEqual(expect.any(String));
-    const probe = res.body.data.find((e) => e.email === "probe@example.com");
-    expect(probe).toMatchObject({ success: false, userId: null });
+    expect(res.body.yourIp).toBe("127.0.x.x");
+    const probe = res.body.data.find((e) => !e.success);
+    expect(probe).toMatchObject({ email: null, name: null, isYou: true });
     expect(res.body.data.some((e) => e.email === ADMIN && e.success)).toBe(true);
   });
 
