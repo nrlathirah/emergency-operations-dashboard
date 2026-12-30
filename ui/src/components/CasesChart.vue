@@ -46,7 +46,7 @@ const loadChart = async () => {
       startDate: props.startDate,
       endDate: props.endDate,
     });
-    rows.value = STATUS_ORDER.filter((s) => summary[s.key] !== undefined).map((s) => ({
+    rows.value = STATUS_ORDER.map((s) => ({
       label: s.label,
       value: summary[s.key] || 0,
       color: s.color,

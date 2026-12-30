@@ -459,7 +459,8 @@ select.rb-scope-select {
    — but shown in the export copy just below, since a downloaded/printed
    image has no hover and still needs the number written out. */
 .rb-bar-row-value { display: none; font-family: "IBM Plex Mono", monospace; font-size: 0.8125rem; font-weight: 600; text-align: right; color: var(--ink); }
-.rb-chart-export .rb-bar-row-value { display: block; }
+.rb-chart-export .rb-bar-row-value,
+.rb-bar-row-value.is-zero { display: block; }
 
 /* The 96px label column is sized for the narrow in-card view, where
    ellipsis-truncation is an acceptable tradeoff. The export layout has

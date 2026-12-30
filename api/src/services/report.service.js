@@ -2,10 +2,14 @@ import ExcelJS from "exceljs";
 import { getAllCases, getEarliestCaseDate } from "./case.service.js";
 import { getAllVehicles } from "./vehicle.service.js";
 
+// The one report that counts simulated cases, and only while they're active:
+// they are the live workload, so leaving them out would always read as "0
+// active". Closed ones stay excluded, like in every other report.
 export const getCasesSummaryByStatus = async ({ agencyCode, startDate, endDate } = {}) => {
-  const cases = await getAllCases({ agencyCode, includeAll: true, startDate, endDate });
+  const cases = await getAllCases({ agencyCode, includeAll: true, includeSimulated: true, startDate, endDate });
   const summary = {};
   cases.forEach((c) => {
+    if (c.isSimulated && c.status === "closed") return;
     summary[c.status] = (summary[c.status] || 0) + 1;
   });
   return summary;

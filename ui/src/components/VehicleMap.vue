@@ -66,6 +66,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { usePolling } from "../composables/usePolling";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { vehicleService } from "../services/vehicleService";
@@ -103,7 +104,6 @@ const vehicleMarkers = {};
 const incidentMarkers = {};
 const stationMarkers = {};
 const routeLines = {};
-let pollTimer;
 const mapLoading = ref(true);
 const error = ref(null);
 
@@ -656,6 +656,8 @@ let panelResizeObserver;
 // actually mean by "height".
 const emitPanelHeight = (entries) => emit("panel-height", entries[0].borderBoxSize[0].blockSize);
 
+const startPolling = usePolling(() => refresh(), 3000);
+
 onMounted(async () => {
   map = L.map("map").setView(DEFAULT_CENTER, DEFAULT_ZOOM);
   map.on("moveend", checkViewChanged);
@@ -667,7 +669,7 @@ onMounted(async () => {
   addCoverageMask();
   await loadInitialData();
 
-  pollTimer = setInterval(refresh, 3000);
+  startPolling();
 
   const mapEl = document.getElementById("map");
   resizeObserver = new ResizeObserver(handleMapResize);
@@ -698,7 +700,6 @@ watch(() => props.focusCaseId, (value) => {
 });
 
 onUnmounted(() => {
-  clearInterval(pollTimer);
   clearTimeout(resizeDebounce);
   resizeObserver?.disconnect();
   panelResizeObserver?.disconnect();

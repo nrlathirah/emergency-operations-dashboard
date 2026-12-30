@@ -177,6 +177,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { usePolling } from "../composables/usePolling";
 import { caseService } from "../services/caseService";
 import { vehicleService } from "../services/vehicleService";
 import { useAuthStore } from "../stores/auth";
@@ -222,7 +223,6 @@ const loading = ref(true);
 const error = ref(null);
 const highlightedCaseId = ref(null);
 const rowRefs = {};
-let pollInterval;
 let highlightTimeout;
 const simulating = ref(false);
 const simulateToast = ref(null);
@@ -482,16 +482,17 @@ watch(totalPages, () => {
   if (page.value > totalPages.value) page.value = totalPages.value;
 });
 
+const startPolling = usePolling(() => {
+  fetchCases();
+  fetchVehicles();
+}, 5000);
+
 onMounted(() => {
   fetchCases();
   fetchVehicles();
-  pollInterval = setInterval(() => {
-    fetchCases();
-    fetchVehicles();
-  }, 5000);
+  startPolling();
 });
 onUnmounted(() => {
-  clearInterval(pollInterval);
   clearTimeout(highlightTimeout);
   clearTimeout(simulateToastTimeout);
   clearInterval(toastCountdownInterval);

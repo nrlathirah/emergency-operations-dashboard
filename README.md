@@ -76,7 +76,7 @@ The live demo publishes a **super-admin login** on its front page, so every admi
 - **Real session revocation** — JWTs carry a per-user version number checked on every request, so a deactivation or password reset cuts off existing sessions immediately rather than when the token expires.
 - **Login monitoring** — every login attempt is recorded with IP and browser, visible only to the super admin, with the admin's own IP tagged so other visitors' activity stands out. Kept for 30 days.
 - **Free-tier friendly** — background jobs (vehicle simulator, incident generator, report backfill) pause after 10 minutes without a logged-in user, so the serverless database can sleep. Only authenticated requests count as activity: an uptime ping to `/` keeps the API awake, and bots or scanners probing `/api` never wake the database. The first real visitor wakes everything instantly.
-- **Simulated traffic kept out of analytics** — simulated cases resolve in about a minute, so they're flagged and excluded from every report, KPI and export (they'd drag the response-time figures down), and deleted 24 hours after closing. The Live Dashboard shows them like any other case.
+- **Simulated traffic kept out of analytics** — simulated cases resolve in about a minute, so they're flagged and excluded from every report, KPI and export (they'd drag the response-time figures down), and deleted 24 hours after closing. The one exception is Cases by Status, which counts them while they are active. The Live Dashboard shows them like any other case.
 - **Restart-safe case lifecycle** — cases advance through their stages based on time recorded in the database, not in-memory timers, so a deploy or restart mid-lifecycle simply resumes. An earlier timer-based version froze cases on every restart, slowly locking up every vehicle until "Simulate New Case" failed. Cases stuck from that era are recovered with a realistic resolution time so they don't distort the response-time KPIs.
 - **Self-sustaining demo data** — an hourly job keeps the last 90 days of report data populated with realistic, varying daily volumes (weekday rhythm, occasional spikes), and prunes anything older than 120 days so storage stays flat.
 
@@ -154,7 +154,7 @@ npm run dev              # http://localhost:5173
 
 ## Testing
 
-The API has an automated test suite (Vitest + Supertest, 60 tests) covering authentication and session revocation, agency-scoped access control, super-admin-only endpoints, dispatch authorization, demo-account protection and self-repair, input validation, report date-range and pagination limits, idle detection, the case lifecycle (including recovery after a restart), automatic dispatch, the dispatch queue, the background incident generator, and keeping simulated cases out of Reports. Each test file runs against its own throwaway in-memory SQLite database. It never touches `data/dev.sqlite` or any real database.
+The API has an automated test suite (Vitest + Supertest, 61 tests) covering authentication and session revocation, agency-scoped access control, super-admin-only endpoints, dispatch authorization, demo-account protection and self-repair, input validation, report date-range and pagination limits, idle detection, the case lifecycle (including recovery after a restart), automatic dispatch, the dispatch queue, the background incident generator, and keeping simulated cases out of Reports. Each test file runs against its own throwaway in-memory SQLite database. It never touches `data/dev.sqlite` or any real database.
 
 ```sh
 cd api

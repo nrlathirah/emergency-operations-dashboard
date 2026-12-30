@@ -85,6 +85,20 @@ describe("simulated cases and Reports", () => {
     expect(reportsTable.body.total).toBe(0);
   });
 
+  it("counts simulated cases in the status summary only while they are active", async () => {
+    const summary = async () =>
+      (await request(app).get("/api/reports/cases-summary").set(auth(adminToken))).body.data;
+    const before = await summary();
+
+    await request(app).post("/api/cases/simulate").set(auth(adminToken));
+    const during = await summary();
+    expect(during.open || 0).toBe((before.open || 0) + 1);
+    expect(during.closed).toBe(before.closed);
+
+    await Case.update({ status: "closed" }, { where: { isSimulated: true } });
+    expect(await summary()).toEqual(before);
+  });
+
   it("deletes simulated cases 24h after they close, and nothing else", async () => {
     const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
     const simulated = await Case.findOne({ where: { isSimulated: true, status: "closed" } });
