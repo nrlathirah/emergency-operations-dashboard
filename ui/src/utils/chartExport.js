@@ -1,3 +1,5 @@
+import { toDateKey, toTimeKey } from "./malaysiaTime";
+
 // exceljs is a large library (spreadsheet generation) that only ever runs
 // when someone actually clicks an "Export to Excel" button — importing it
 // statically here would put its full weight in every page's initial bundle
@@ -11,9 +13,7 @@
 // image, chart Excel, Case History Excel) so they all read the same way.
 export const buildTimestampedFilename = (base, extension) => {
   const now = new Date();
-  const date = now.toISOString().slice(0, 10);
-  const time = `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
-  return `emergency-ops-${base}-${date}-${time}.${extension}`;
+  return `emergency-ops-${base}-${toDateKey(now)}-${toTimeKey(now)}.${extension}`;
 };
 
 // e.g. "2026-07-21 to 2026-08-19 (30 days)", or "2026-08-19 (1 day)" for a

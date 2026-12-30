@@ -2,13 +2,8 @@ import { Op } from "sequelize";
 import { Agency, Vehicle, Station, Case } from "#models/index.js";
 import { generateCaseForDay } from "#utils/caseGenerator.js";
 import { isActive, onWake } from "#utils/activity.util.js";
+import { DAY_MS, toDateKey, startOfDay, addDays, getYear } from "#utils/malaysiaTime.js";
 
-// Must match the report trend charts' own bucketing (see toDateKey in
-// report.service.js) so "day N has enough data" here means the same thing
-// it means there.
-const toDateKey = (date) => new Date(date).toISOString().slice(0, 10);
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 const DAYS_BACK = 90; // matches the longest fixed preset on the Reports date-range picker (see DateRangePicker.vue)
 // Typical daily volume per agency — the actual per-day target varies around
 // this (see dailyTarget below) so the trend charts look like real traffic
@@ -78,8 +73,14 @@ export const ensureHistoricalCoverage = async () => {
   const agencies = await Agency.findAll();
   if (agencies.length === 0) return;
 
-  const year = new Date().getFullYear();
-  const windowStart = new Date(Date.now() - DAYS_BACK * DAY_MS);
+  const year = getYear();
+  const now = Date.now();
+  const todayKey = toDateKey(now);
+  const firstKey = addDays(todayKey, -DAYS_BACK);
+  // From the start of the first day, not "90 days ago to the minute":
+  // counting only part of that day made it look short on every run, so it
+  // kept getting topped up.
+  const windowStart = startOfDay(firstKey);
   const newCases = [];
 
   for (const agency of agencies) {
@@ -103,14 +104,11 @@ export const ensureHistoricalCoverage = async () => {
     });
 
     let seq = seqStart;
-    const now = Date.now();
-    const todayKey = toDateKey(now);
     for (let i = 0; i <= DAYS_BACK; i++) {
-      const dateKey = toDateKey(new Date(windowStart.getTime() + i * DAY_MS));
-      if (dateKey > todayKey) break;
+      const dateKey = addDays(firstKey, i);
       const isToday = dateKey === todayKey;
       const fullTarget = dailyTarget(agency.code, dateKey);
-      const elapsedFraction = isToday ? (now - new Date(`${dateKey}T00:00:00Z`).getTime()) / DAY_MS : 1;
+      const elapsedFraction = isToday ? (now - startOfDay(dateKey).getTime()) / DAY_MS : 1;
       const target = Math.floor(fullTarget * elapsedFraction);
       const have = countByDay[dateKey] || 0;
       for (let j = have; j < target; j++) {

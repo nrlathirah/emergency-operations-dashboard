@@ -1,3 +1,5 @@
+import { startOfDay, getYear } from "#utils/malaysiaTime.js";
+
 const CATEGORY_BY_AGENCY = {
   KKM: ["medical", "accident", "cardiac", "respiratory", "trauma", "poisoning"],
   PDRM: ["theft", "traffic", "assault", "burglary", "fraud", "public_disturbance"],
@@ -53,7 +55,7 @@ const buildClosedCase = ({ agency, stations, vehicles, caseNumber, createdAt }) 
 // (which only queries active-status cases) can never pick these up, no
 // matter when this runs relative to it. `updatedAt` doubles as a resolved-at
 // timestamp since the Case model has no dedicated column for one.
-export const generateHistoricalCases = ({ agency, stations, vehicles, count, daysBack, startSeq, year = new Date().getFullYear() }) => {
+export const generateHistoricalCases = ({ agency, stations, vehicles, count, daysBack, startSeq, year = getYear() }) => {
   const cases = [];
   for (let i = 0; i < count; i++) {
     const createdAt = new Date(Date.now() - randomInt(0, daysBack * 24 * 60) * 60000);
@@ -68,8 +70,8 @@ export const generateHistoricalCases = ({ agency, stations, vehicles, count, day
 // re-seeding one fixed window relative to whenever it happens to run.
 // `latestMs` (used for today) keeps createdAt no later than that moment, so
 // a case is never "reported" in the future.
-export const generateCaseForDay = ({ agency, stations, vehicles, dateKey, seq, year = new Date().getFullYear(), latestMs }) => {
-  const dayStartMs = new Date(`${dateKey}T00:00:00.000Z`).getTime();
+export const generateCaseForDay = ({ agency, stations, vehicles, dateKey, seq, year = getYear(), latestMs }) => {
+  const dayStartMs = startOfDay(dateKey).getTime();
   const maxMinute = latestMs ? Math.max(0, Math.floor((latestMs - dayStartMs) / 60000)) : 23 * 60 + 59;
   const createdAt = new Date(dayStartMs + randomInt(0, Math.min(maxMinute, 23 * 60 + 59)) * 60000);
   return buildClosedCase({ agency, stations, vehicles, caseNumber: formatCaseNumber(agency.code, year, seq), createdAt });

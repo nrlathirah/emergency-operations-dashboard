@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { getAllCases, getEarliestCaseDate } from "./case.service.js";
 import { getAllVehicles } from "./vehicle.service.js";
+import { toDateKey, addDays, daysBetween, getHour, toExcelDate, formatDateTime } from "#utils/malaysiaTime.js";
 
 // The one report that counts simulated cases, and only while they're active:
 // they are the live workload, so leaving them out would always read as "0
@@ -54,19 +55,17 @@ export const getCasesSummaryByCategory = async ({ agencyCode, startDate, endDate
   return summary;
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const toDateKey = (date) => new Date(date).toISOString().slice(0, 10);
-
+// Ranges below are Malaysia calendar days ("YYYY-MM-DD"), see malaysiaTime.js.
+//
 // Resolves the window to bucket a trend over: an explicit start/end if both
 // were given, otherwise the last `fallbackDays` days ending today — used
 // only by getPeriodComparison, where "vs. the previous period" needs some
 // bounded window to compare against (there's no meaningful "period before
 // all time").
 const buildDateRange = (startDate, endDate, fallbackDays = 30) => {
-  if (startDate && endDate) return { start: new Date(startDate), end: new Date(endDate) };
-  const end = new Date();
-  const start = new Date(Date.now() - (fallbackDays - 1) * DAY_MS);
-  return { start, end };
+  if (startDate && endDate) return { start: startDate, end: endDate };
+  const end = toDateKey(new Date());
+  return { start: addDays(end, -(fallbackDays - 1)), end };
 };
 
 // Same idea, but for the trend charts: when no range is picked, "All time"
@@ -75,10 +74,10 @@ const buildDateRange = (startDate, endDate, fallbackDays = 30) => {
 // being labeled "All time" (that mismatch was confusing: picking "All time"
 // looked identical to picking "30d").
 const buildTrendDateRange = async (agencyCode, startDate, endDate) => {
-  if (startDate && endDate) return { start: new Date(startDate), end: new Date(endDate) };
-  const end = new Date();
+  if (startDate && endDate) return { start: startDate, end: endDate };
+  const end = toDateKey(new Date());
   const earliest = await getEarliestCaseDate({ agencyCode });
-  const start = earliest ? new Date(earliest) : end; // no cases yet — a same-day "range" renders as a single empty point
+  const start = earliest ? toDateKey(earliest) : end; // no cases yet — a same-day "range" renders as a single empty point
   return { start, end };
 };
 
@@ -93,13 +92,11 @@ const buildDailySeries = (cases, start, end, bucketToValue) => {
     (byDay[key] = byDay[key] || []).push(c);
   });
 
-  const startKey = toDateKey(start);
-  const endKey = toDateKey(end);
-  const dayCount = Math.round((new Date(endKey) - new Date(startKey)) / DAY_MS) + 1;
+  const dayCount = daysBetween(start, end) + 1;
 
   const series = [];
   for (let i = 0; i < dayCount; i++) {
-    const dateKey = toDateKey(new Date(new Date(startKey).getTime() + i * DAY_MS));
+    const dateKey = addDays(start, i);
     series.push({ date: dateKey, value: bucketToValue(byDay[dateKey] || []) });
   }
   return series;
@@ -109,7 +106,7 @@ const buildDailySeries = (cases, start, end, bucketToValue) => {
 // on the trend line instead of just vanishing.
 export const getCasesTrend = async ({ agencyCode, startDate, endDate } = {}) => {
   const { start, end } = await buildTrendDateRange(agencyCode, startDate, endDate);
-  const cases = await getAllCases({ agencyCode, includeAll: true, startDate: toDateKey(start), endDate: toDateKey(end) });
+  const cases = await getAllCases({ agencyCode, includeAll: true, startDate: start, endDate: end });
   return buildDailySeries(cases, start, end, (dayCases) => dayCases.length).map((d) => ({ date: d.date, count: d.value }));
 };
 
@@ -118,7 +115,7 @@ export const getCasesTrend = async ({ agencyCode, startDate, endDate } = {}) => 
 // counting. Days with no closed cases show as 0, not a break in the line.
 export const getResponseTimeTrend = async ({ agencyCode, startDate, endDate } = {}) => {
   const { start, end } = await buildTrendDateRange(agencyCode, startDate, endDate);
-  const closedCases = await getAllCases({ agencyCode, status: "closed", startDate: toDateKey(start), endDate: toDateKey(end) });
+  const closedCases = await getAllCases({ agencyCode, status: "closed", startDate: start, endDate: end });
   return buildDailySeries(closedCases, start, end, (dayCases) => {
     if (dayCases.length === 0) return 0;
     const total = dayCases.reduce((sum, c) => sum + (new Date(c.updatedAt) - new Date(c.createdAt)) / 60000, 0);
@@ -131,16 +128,15 @@ export const getResponseTimeTrend = async ({ agencyCode, startDate, endDate } = 
 // period" badges on the Reports page's KPI tiles.
 export const getPeriodComparison = async ({ agencyCode, startDate, endDate } = {}) => {
   const { start, end } = buildDateRange(startDate, endDate, 30);
-  const rangeMs = end.getTime() - start.getTime();
-  const prevEnd = new Date(start.getTime() - DAY_MS);
-  const prevStart = new Date(prevEnd.getTime() - rangeMs);
+  const prevEnd = addDays(start, -1);
+  const prevStart = addDays(prevEnd, -daysBetween(start, end));
 
   const fetchStats = async (rangeStart, rangeEnd) => {
     const cases = await getAllCases({
       agencyCode,
       includeAll: true,
-      startDate: toDateKey(rangeStart),
-      endDate: toDateKey(rangeEnd),
+      startDate: rangeStart,
+      endDate: rangeEnd,
     });
     const closed = cases.filter((c) => c.status === "closed");
     const avgResponseMinutes = closed.length
@@ -169,8 +165,7 @@ export const getCasesByHour = async ({ agencyCode, startDate, endDate } = {}) =>
   const cases = await getAllCases({ agencyCode, includeAll: true, startDate, endDate });
   const counts = new Array(24).fill(0);
   cases.forEach((c) => {
-    const hour = new Date(c.createdAt).getHours();
-    counts[hour] += 1;
+    counts[getHour(c.createdAt)] += 1;
   });
   return counts.map((count, hour) => ({ hour, count }));
 };
@@ -231,7 +226,7 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, "
 // Returns the range and its duration as two separate pieces — Date Range
 // and Duration get their own rows in the sheet rather than one run-on line.
 const formatDateRangeLabel = (startDate, endDate) => {
-  const dayCount = Math.round((new Date(endDate) - new Date(startDate)) / DAY_MS) + 1;
+  const dayCount = daysBetween(startDate, endDate) + 1;
   const durationLabel = `${dayCount} ${dayCount === 1 ? "day" : "days"}`;
   const dateRangeLabel = startDate === endDate ? startDate : `${startDate} to ${endDate}`;
   return { dateRangeLabel, durationLabel };
@@ -280,9 +275,6 @@ const styleHeaderRow = (row) => {
     cell.border = THIN_BORDER;
   });
 };
-
-const formatGeneratedAt = () =>
-  new Date().toLocaleString("en-MY", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // Print-only footer (bottom-center, repeats on every printed page) — kept
 // alongside the visible "Generated:" row added to each sheet below, not
@@ -421,7 +413,7 @@ const buildCaseHistorySheet = (workbook, { sheetName, agencyCode, status, dateRa
       priority: c.priority,
       status: c.status,
       location: c.location,
-      createdAt: c.createdAt,
+      createdAt: toExcelDate(c.createdAt),
       resolvedIn: resolvedInMinutes === null ? "—" : formatMinutes(resolvedInMinutes),
     });
     row.eachCell((cell) => {
@@ -482,7 +474,7 @@ export const generateCasesExcel = async ({ agencyCode, status, startDate, endDat
     getAllCases({ agencyCode, status, includeAll: true, startDate, endDate, search, category, priority }),
     resolveDateRangeLabel(agencyCode, startDate, endDate),
   ]);
-  const generatedAt = formatGeneratedAt();
+  const generatedAt = formatDateTime();
   const workbook = new ExcelJS.Workbook();
   buildCaseHistorySheet(workbook, {
     sheetName: "Cases",
@@ -509,7 +501,7 @@ export const generateCasesExcel = async ({ agencyCode, status, startDate, endDat
 // mean clicking Export on 8 different panels one at a time.
 export const generateFullReportExcel = async ({ agencyCode, startDate, endDate, isSuperAdmin } = {}) => {
   const { dateRangeLabel, durationLabel } = await resolveDateRangeLabel(agencyCode, startDate, endDate);
-  const generatedAt = formatGeneratedAt();
+  const generatedAt = formatDateTime();
   const scope = { agencyCode, dateRangeLabel, durationLabel, generatedAt };
 
   const [statusSummary, prioritySummary, categorySummary, vehicleSummary, hourCells, trend, responseTimeTrend] = await Promise.all([

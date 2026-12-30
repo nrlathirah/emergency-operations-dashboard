@@ -23,6 +23,7 @@
 <script setup>
 import { computed } from "vue";
 import { formatDate } from "../utils/formatDate";
+import { startOfDay } from "../utils/malaysiaTime";
 
 const props = defineProps({
   points: { type: Array, required: true }, // [{ date: "YYYY-MM-DD", value }]
@@ -71,7 +72,7 @@ const peak = computed(() => {
   return coords.value[peakIndex];
 });
 
-const formatAxisDate = (dateStr) => formatDate(`${dateStr}T00:00:00`);
+const formatAxisDate = (dateStr) => formatDate(startOfDay(dateStr));
 
 // 5 evenly-spaced labels regardless of how many days of data there are.
 const axisLabels = computed(() => {

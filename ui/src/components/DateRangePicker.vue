@@ -54,22 +54,22 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { formatDate } from "../utils/formatDate";
+import { toDateKey, startOfDay } from "../utils/malaysiaTime";
 import { useClickOutside } from "../composables/useClickOutside";
 
 const startDate = defineModel("startDate", { type: String, default: null });
 const endDate = defineModel("endDate", { type: String, default: null });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// toISOString() converts to UTC first — for any timezone ahead of UTC
-// (Malaysia is UTC+8), that silently rolls local midnight back to the
-// previous day. Building the string from local getters avoids that.
+// Only for calendar cells, which are built from local year/month/day numbers
+// and aren't real moments. "Today" and the presets use toDateKey instead.
 const toDateStr = (date) => {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
-const todayStr = toDateStr(new Date());
+const todayStr = toDateKey(new Date());
 
 const PRESETS = [
   { label: "7d", days: 7 },
@@ -81,14 +81,14 @@ const PRESETS = [
 const rangeForDays = (days) => {
   const end = new Date();
   const start = new Date(Date.now() - (days - 1) * DAY_MS);
-  return { start: toDateStr(start), end: toDateStr(end) };
+  return { start: toDateKey(start), end: toDateKey(end) };
 };
 
 const open = ref(false);
 const hoverDate = ref(null);
 
 const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
-const viewMonth = ref(startOfMonth(new Date()));
+const viewMonth = ref(startOfMonth(new Date(`${todayStr}T00:00:00`)));
 
 const monthLabel = computed(() => viewMonth.value.toLocaleDateString("en-MY", { month: "long", year: "numeric" }));
 const prevMonth = () => {
@@ -102,8 +102,8 @@ const nextMonth = () => {
 // date's month if a range is set, otherwise today's — rather than wherever
 // month navigation happened to leave off last time.
 const jumpToRelevantMonth = () => {
-  const anchor = endDate.value || startDate.value;
-  viewMonth.value = startOfMonth(anchor ? new Date(`${anchor}T00:00:00`) : new Date());
+  const anchor = endDate.value || startDate.value || todayStr;
+  viewMonth.value = startOfMonth(new Date(`${anchor}T00:00:00`));
 };
 
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -199,7 +199,7 @@ const dayCount = computed(() => {
 
 const rangeLabel = computed(() => {
   if (!startDate.value || !endDate.value) return "All time";
-  const fmt = (s) => formatDate(`${s}T00:00:00`, { includeYear: true });
+  const fmt = (s) => formatDate(startOfDay(s), { includeYear: true });
   const count = dayCount.value;
   const dayWord = count === 1 ? "day" : "days";
   if (startDate.value === endDate.value) return `${fmt(startDate.value)} (${count} ${dayWord})`;

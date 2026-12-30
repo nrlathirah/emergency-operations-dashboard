@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { User, Agency } from "#models/index.js";
 import { Op } from "sequelize";
 import { recordAuditLog } from "./audit.service.js";
+import { toExcelDate, formatDateTime } from "#utils/malaysiaTime.js";
 import { resolveAnyPendingRequestForUser } from "./passwordResetRequest.service.js";
 
 const ALLOWED_SORT_FIELDS = ["name", "email", "role", "status", "createdAt", "lastLoginAt"];
@@ -102,7 +103,7 @@ export const generateUsersExcel = async ({ search, agencyCode, status, role } = 
   sheet.mergeCells(1, 1, 1, columnCount);
 
   const generatedRow = sheet.addRow([
-    `Generated: ${new Date().toLocaleString("en-MY", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`,
+    `Generated: ${formatDateTime()}`,
   ]);
   generatedRow.font = { italic: true, color: { argb: "FF666666" } };
   sheet.mergeCells(2, 1, 2, columnCount);
@@ -124,8 +125,8 @@ export const generateUsersExcel = async ({ search, agencyCode, status, role } = 
       agency: u.Agency?.code || "—",
       role: u.role,
       status: u.status,
-      lastLogin: u.lastLoginAt || "Never",
-      created: u.createdAt,
+      lastLogin: u.lastLoginAt ? toExcelDate(u.lastLoginAt) : "Never",
+      created: toExcelDate(u.createdAt),
     });
   });
 

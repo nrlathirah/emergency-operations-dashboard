@@ -1,5 +1,6 @@
 import { Op } from "sequelize";
 import { Case, Agency, Vehicle, Station } from "#models/index.js";
+import { startOfDay, endOfDay, getYear } from "#utils/malaysiaTime.js";
 
 const ALLOWED_SORT_FIELDS = ["caseNumber", "category", "priority", "status", "createdAt"];
 const CLOSED_RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -9,9 +10,8 @@ const CLOSED_RETENTION_MS = 24 * 60 * 60 * 1000;
 // open-ended query, so it's treated as "no range" rather than guessed at.
 const dateRangeWhere = (startDate, endDate) => {
   if (!startDate || !endDate) return null;
-  const end = new Date(endDate);
-  end.setHours(23, 59, 59, 999); // inclusive of the whole end day, not just midnight
-  return { [Op.between]: [new Date(startDate), end] };
+  // Both are whole Malaysia days, so the end day is included in full.
+  return { [Op.between]: [startOfDay(startDate), endOfDay(endDate)] };
 };
 
 // Simulated cases are left out unless asked for — every caller except the
@@ -181,7 +181,7 @@ const jitterFromStation = (station) => {
 };
 
 const nextCaseNumber = async (agencyCode) => {
-  const year = new Date().getFullYear();
+  const year = getYear();
   const prefix = `${agencyCode}${year}`;
   const latest = await Case.findOne({
     where: { caseNumber: { [Op.like]: `${prefix}%` } },

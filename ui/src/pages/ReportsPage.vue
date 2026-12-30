@@ -121,6 +121,7 @@ import CasesDataTable from "../components/CasesDataTable.vue";
 import DateRangePicker from "../components/DateRangePicker.vue";
 import { reportService } from "../services/reportService";
 import { buildTimestampedFilename, formatDateRangeLabel } from "../utils/chartExport";
+import { toDateKey } from "../utils/malaysiaTime";
 import { useAuthStore } from "../stores/auth";
 
 const authStore = useAuthStore();
@@ -153,15 +154,6 @@ const agencyFilter = ref("");
 const startDate = ref(null);
 const endDate = ref(null);
 
-// Local-safe date key (not toISOString, which rolls local midnight back a
-// day for any UTC+ timezone like Malaysia's).
-const toDateStr = (date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-};
-
 // The real start of "All time" — every export/print states an actual date
 // range with a day count, never a vague "All Time" placeholder, so this is
 // fetched once and reused everywhere a resolved label is needed.
@@ -179,8 +171,8 @@ onMounted(loadDateBounds);
 
 const resolvedDateRangeLabel = computed(() => {
   if (startDate.value && endDate.value) return formatDateRangeLabel(startDate.value, endDate.value);
-  const start = earliestDate.value ? toDateStr(new Date(earliestDate.value)) : toDateStr(new Date());
-  return formatDateRangeLabel(start, toDateStr(new Date()));
+  const start = earliestDate.value ? toDateKey(earliestDate.value) : toDateKey(new Date());
+  return formatDateRangeLabel(start, toDateKey(new Date()));
 });
 
 // Bumping this remounts every date-scoped section below (each :key is

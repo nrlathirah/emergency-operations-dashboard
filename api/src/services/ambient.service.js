@@ -1,6 +1,7 @@
 import { Op } from "sequelize";
 import { Case } from "#models/index.js";
 import { simulateNewCase } from "#services/case.service.js";
+import { toDateKey, startOfDay } from "#utils/malaysiaTime.js";
 
 // Keeps the Live Dashboard looking like a real operations centre while
 // someone is watching: every so often a new incident comes in on its own and
@@ -16,7 +17,7 @@ import { simulateNewCase } from "#services/case.service.js";
 const MAX_ACTIVE_SIMULATED = 3; // never crowd out a visitor's own "Simulate New Case" clicks
 const MIN_GAP_MS = 45 * 1000;
 const MAX_GAP_MS = 90 * 1000;
-const DAILY_CAP = 60; // hard ceiling on simulated cases per (UTC) day, however busy the site gets
+const DAILY_CAP = 60; // hard ceiling on simulated cases per Malaysia day, however busy the site gets
 const AGENCY_CODES = ["KKM", "PDRM", "JBPM"];
 
 let nextSpawnAt = 0; // 0 = spawn on the first eligible tick, so a new visitor sees activity quickly
@@ -29,8 +30,7 @@ export const maybeSpawnAmbientCase = async (now = Date.now()) => {
   const activeSimulated = await Case.count({ where: { isSimulated: true, status: { [Op.ne]: "closed" } } });
   if (activeSimulated >= MAX_ACTIVE_SIMULATED) return null; // busy enough — check again next tick
 
-  const dayStart = new Date(now);
-  dayStart.setUTCHours(0, 0, 0, 0);
+  const dayStart = startOfDay(toDateKey(now));
   const simulatedToday = await Case.count({ where: { isSimulated: true, createdAt: { [Op.gte]: dayStart } } });
   if (simulatedToday >= DAILY_CAP) return null;
 

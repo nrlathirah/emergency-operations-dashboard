@@ -19,6 +19,7 @@
 import { ref, computed, watch, onMounted } from "vue";
 import { reportService } from "../services/reportService";
 import { formatDate } from "../utils/formatDate";
+import { startOfDay } from "../utils/malaysiaTime";
 import TrendLine from "./TrendLine.vue";
 import ChartFrame from "./ChartFrame.vue";
 
@@ -50,7 +51,7 @@ const loadChart = async () => {
 const peakInfo = computed(() => {
   if (!points.value || points.value.length === 0) return null;
   const peak = points.value.reduce((max, p) => (p.count > max.count ? p : max), points.value[0]);
-  const dateLabel = formatDate(`${peak.date}T00:00:00`);
+  const dateLabel = formatDate(startOfDay(peak.date));
   return { count: peak.count, dateLabel };
 });
 

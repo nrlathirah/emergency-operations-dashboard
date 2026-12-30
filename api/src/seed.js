@@ -1,11 +1,12 @@
 import { sequelize, Agency, Vehicle, Case, User, Station } from "#models/index.js";
 import { generateHistoricalCases } from "#utils/caseGenerator.js";
+import { getYear } from "#utils/malaysiaTime.js";
 
 const minutesAgo = (mins) => new Date(Date.now() - mins * 60000);
 
 // Unique case/incident ID format: AGENCY + YEAR + 5-digit sequence,
 // e.g. KKM202600001, KKM202600002 — standardized across all agencies.
-const currentYear = new Date().getFullYear();
+const currentYear = getYear();
 const formatCaseNumber = (agencyCode, seq) => `${agencyCode}${currentYear}${String(seq).padStart(5, "0")}`;
 
 export const seedDatabase = async () => {
