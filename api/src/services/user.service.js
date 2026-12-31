@@ -4,9 +4,11 @@ import { User, Agency } from "#models/index.js";
 import { Op } from "sequelize";
 import { recordAuditLog } from "./audit.service.js";
 import { toExcelDate, formatDateTime } from "#utils/malaysiaTime.js";
+import { containsText } from "#utils/search.util.js";
 import { resolveAnyPendingRequestForUser } from "./passwordResetRequest.service.js";
 
 const ALLOWED_SORT_FIELDS = ["name", "email", "role", "status", "createdAt", "lastLoginAt"];
+const SEARCH_COLUMNS = ["User.name", "User.email"];
 
 // The super-admin login is public, so without a ceiling a script could
 // create users until the free-tier database fills up. Far above anything a
@@ -15,12 +17,8 @@ const MAX_USERS = 300;
 
 export const getAllUsers = async ({ search, agencyCode, status, role, sort, order, page = 1, limit = 5 } = {}) => {
   const where = {};
-  if (search) {
-    where[Op.or] = [
-      { name: { [Op.like]: `%${search}%` } },
-      { email: { [Op.like]: `%${search}%` } },
-    ];
-  }
+  const searchWhere = containsText(SEARCH_COLUMNS, search);
+  if (searchWhere) where[Op.and] = [searchWhere];
   if (["active", "inactive"].includes(status)) {
     where.status = status;
   }
@@ -57,12 +55,8 @@ export const getAllUsers = async ({ search, agencyCode, status, role, sort, orde
 // default scope excludes it, and this never opts into `withPassword`.
 export const generateUsersExcel = async ({ search, agencyCode, status, role } = {}) => {
   const where = {};
-  if (search) {
-    where[Op.or] = [
-      { name: { [Op.like]: `%${search}%` } },
-      { email: { [Op.like]: `%${search}%` } },
-    ];
-  }
+  const searchWhere = containsText(SEARCH_COLUMNS, search);
+  if (searchWhere) where[Op.and] = [searchWhere];
   if (["active", "inactive"].includes(status)) {
     where.status = status;
   }

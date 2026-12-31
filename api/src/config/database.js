@@ -1,12 +1,14 @@
 import { Sequelize } from "sequelize";
+import { isLocalDatabaseUrl } from "#config/localDatabase.js";
 
 export const sequelize = process.env.DATABASE_URL
   ? new Sequelize(process.env.DATABASE_URL, {
       dialect: "postgres",
       protocol: "postgres",
-      dialectOptions: {
-        ssl: { require: true, rejectUnauthorized: false },
-      },
+      // Always SSL, except for a database on this computer, which has none.
+      dialectOptions: isLocalDatabaseUrl(process.env.DATABASE_URL)
+        ? {}
+        : { ssl: { require: true, rejectUnauthorized: false } },
       logging: false,
     })
   : new Sequelize({

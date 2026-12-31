@@ -155,14 +155,20 @@ npm run dev              # http://localhost:5173
 
 ## Testing
 
-The API has an automated test suite (Vitest + Supertest, 96 tests) covering authentication and session revocation, agency-scoped access control, super-admin-only endpoints, dispatch authorization, demo-account protection and self-repair, input validation, report date-range and pagination limits, idle detection, visitor privacy, Malaysia-time report days and hours, the case lifecycle (including recovery after a restart), automatic dispatch, the dispatch queue, the background incident generator, and keeping simulated cases out of Reports. Each test file runs against its own throwaway in-memory SQLite database. It never touches `data/dev.sqlite` or any real database.
+The API has an automated test suite (Vitest + Supertest, 135 tests) covering authentication and session revocation, agency-scoped access control, super-admin-only endpoints, dispatch authorization, demo-account protection and self-repair, input validation, report date-range and pagination limits, idle detection, visitor privacy, Malaysia-time report days and hours, search, the case lifecycle (including recovery after a restart), automatic dispatch, the dispatch queue, the background incident generator, and keeping simulated cases out of Reports. By default each test file runs against its own throwaway in-memory SQLite database. It never touches `data/dev.sqlite` or any real database.
 
 ```sh
 cd api
 npm test
 ```
 
-GitHub Actions runs the test suite and a production build of the UI on every push to `main` and on every pull request.
+To run the same tests on PostgreSQL, set `TEST_DATABASE_URL` to an empty local database whose name ends in `_test`. **The tests delete every table in it**, so they refuse to start unless the host is exactly `localhost` or `127.0.0.1`. `DATABASE_URL` and `.env` are never used.
+
+```sh
+TEST_DATABASE_URL=postgres://postgres:yourpassword@localhost:5432/eod_test npm test
+```
+
+GitHub Actions runs the test suite on both SQLite and PostgreSQL, and a production build of the UI on every push to `main` and on every pull request.
 
 ## API Testing
 

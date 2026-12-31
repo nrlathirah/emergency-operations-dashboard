@@ -22,6 +22,40 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The live site uses PostgreSQL, which can behave differently from the
+  # SQLite database used above (e.g. letter case in searches).
+  api-postgres:
+    name: API tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eod_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          # Throwaway database inside this CI job, not a real credential.
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/eod_test
+
   ui:
     name: UI build
     runs-on: ubuntu-latest

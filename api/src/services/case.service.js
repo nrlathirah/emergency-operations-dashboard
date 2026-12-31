@@ -1,8 +1,10 @@
 import { Op } from "sequelize";
 import { Case, Agency, Vehicle, Station } from "#models/index.js";
 import { startOfDay, endOfDay, getYear } from "#utils/malaysiaTime.js";
+import { containsText } from "#utils/search.util.js";
 
 const ALLOWED_SORT_FIELDS = ["caseNumber", "category", "priority", "status", "createdAt"];
+const SEARCH_COLUMNS = ["Case.caseNumber", "Case.location"];
 const CLOSED_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 // Both bounds must be given together — a lopsided range (only a start, or
@@ -38,12 +40,8 @@ export const getAllCases = async ({ agencyCode, status, sort, order, includeAll,
   if (priority) where.priority = priority;
   const createdAtRange = dateRangeWhere(startDate, endDate);
   if (createdAtRange) where.createdAt = createdAtRange;
-  // Only safe to add a second Op.or (search) when the status-less branch
-  // above didn't already claim the Op.or key — Reports exports always pass
-  // either an explicit status or includeAll, so this never collides there.
-  if (search) {
-    where[Op.and] = [{ [Op.or]: [{ caseNumber: { [Op.like]: `%${search}%` } }, { location: { [Op.like]: `%${search}%` } }] }];
-  }
+  const searchWhere = containsText(SEARCH_COLUMNS, search);
+  if (searchWhere) where[Op.and] = [searchWhere];
 
   const include = [{ model: Agency, attributes: ["code", "name"] }];
   if (agencyCode) include[0].where = { code: agencyCode };
@@ -77,12 +75,8 @@ export const getCasesPage = async ({
   if (priority) where.priority = priority;
   const createdAtRange = dateRangeWhere(startDate, endDate);
   if (createdAtRange) where.createdAt = createdAtRange;
-  if (search) {
-    where[Op.or] = [
-      { caseNumber: { [Op.like]: `%${search}%` } },
-      { location: { [Op.like]: `%${search}%` } },
-    ];
-  }
+  const searchWhere = containsText(SEARCH_COLUMNS, search);
+  if (searchWhere) where[Op.and] = [searchWhere];
 
   const include = [{ model: Agency, attributes: ["code", "name"] }];
   if (agencyCode) include[0].where = { code: agencyCode };
