@@ -5,6 +5,7 @@ export const listCases = async (req, res, next) => {
   try {
     const cases = await getAllCases({
       includeSimulated: true, // the Live Dashboard shows simulated traffic; Reports don't
+      recentClosedOnly: true, // and only what closed in the last 24h; Reports show full history
       agencyCode: getScopedAgency(req),
       status: req.query.status,
       sort: req.query.sort,

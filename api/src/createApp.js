@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { mountRoutes } from "./routes/index.js";
-import { generalLimiter } from "#middlewares/rateLimit.middleware.js";
+import { requestLimiter } from "#middlewares/rateLimit.middleware.js";
 import { notFound, errorHandler } from "#middlewares/errorHandler.middleware.js";
 
 // Builds the Express app (middleware + routes) without connecting to the
@@ -37,7 +37,7 @@ export const createApp = () => {
   app.use(cors({ origin: allowedOrigins }));
 
   app.use(express.json({ limit: "100kb" }));
-  app.use(generalLimiter);
+  app.use(requestLimiter);
 
   // Health check / keep-alive target for an uptime monitor. It never counts
   // as activity (only authenticated requests do — see auth.middleware.js),

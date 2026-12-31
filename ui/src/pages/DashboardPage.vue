@@ -12,21 +12,34 @@
       </div>
     </div>
 
+    <p v-if="loaded && error" class="text-xs text-red-500 mb-2">⚠️ {{ error }}</p>
+
     <div class="rb-section grid grid-cols-1 lg:grid-cols-[2fr_3fr] gap-6 items-start">
       <VehicleMap
         class="min-w-0"
+        :cases="cases"
+        :vehicles="vehicles"
+        :loaded="loaded"
+        :load-error="error"
         :agency-filter="agencyFilter"
         :status-filter="statusFilter"
         :focus-case-id="mapFocusCaseId"
+        @retry="retry"
         @focus-case="handleFocusCase"
         @panel-height="(h) => (mapPanelHeight = h)"
       />
       <CaseList
         class="min-w-0"
+        :all-cases="cases"
+        :vehicles="vehicles"
+        :loaded="loaded"
+        :load-error="error"
+        :refresh="refresh"
         v-model:agency-filter="agencyFilter"
         v-model:status-filter="statusFilter"
         :focused-case-id="focusedCaseId"
         :match-height="mapPanelHeight"
+        @retry="retry"
         @show-on-map="handleShowOnMap"
       />
     </div>
@@ -37,6 +50,10 @@
 import { ref } from "vue";
 import VehicleMap from "../components/VehicleMap.vue";
 import CaseList from "../components/CaseList.vue";
+import { useLiveData } from "../composables/useLiveData";
+
+// Loaded once here and shared, so the map and table always show the same data.
+const { cases, vehicles, loaded, error, refresh, retry } = useLiveData();
 
 const agencyFilter = ref("");
 const statusFilter = ref("");

@@ -1,15 +1,35 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 
-// Applied to every /api request as a floor against generic scraping/abuse —
-// loose enough that no normal usage of this dashboard (polling, page loads,
-// exports) should ever come close to it.
-export const generalLimiter = rateLimit({
+// Applied to every request except the two dashboard reads below, as a floor
+// against generic scraping/abuse — loose enough that no normal usage (page
+// loads, exports) should ever come close to it.
+const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 600,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Too many requests. Please try again later." },
 });
+
+// The live dashboard loads these two lists every 5 seconds: 360 requests per
+// open tab in 15 minutes, so this allows 6 tabs on one network. Counted
+// separately, so a busy dashboard can't block login or Reports.
+const dashboardLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 2400,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many requests. Please try again later." },
+});
+
+const DASHBOARD_READS = ["/api/cases", "/api/vehicles"];
+
+// Exact method and path only: creating or dispatching a case, exports and
+// everything else stay under the general limit.
+export const requestLimiter = (req, res, next) => {
+  const isDashboardRead = req.method === "GET" && DASHBOARD_READS.includes(req.path);
+  return (isDashboardRead ? dashboardLimiter : generalLimiter)(req, res, next);
+};
 
 // Login is the classic brute-force target — keyed on IP+email together
 // (not IP alone) so one slow attacker working through a list of emails from

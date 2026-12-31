@@ -71,7 +71,7 @@ To keep the dataset focused, this demo covers the **Klang Valley (Kuala Lumpur &
 The live demo publishes a **super-admin login** on its front page, so every admin capability is effectively public. A few decisions keep it safe and working for every visitor:
 
 - **Shared accounts that can't be broken** — the four demo accounts can't be renamed, deactivated, or have their passwords changed or reset, by anyone. On every server start, a self-repair step also restores their names and neutralises any user name containing markup, so the demo always comes back clean.
-- **Abuse limits sized for people, not scripts** — rate limits on login, password-reset requests, admin changes and case simulation; caps on page size (100), report date range (10 years), total users (300) and stored login records (5,000). None of them is reachable through normal use of the UI, but each one closes off a way for a single script to exhaust the free-tier server or database.
+- **Abuse limits sized for people, not scripts** — a general limit of 600 requests per 15 minutes per network, a separate one for live dashboard data (2,400, about 6 open tabs), and stricter limits on login, password-reset requests, admin changes and case simulation; caps on page size (100), report date range (10 years), total users (300) and stored login records (5,000). None of them is reachable through normal use of the UI, but each one closes off a way for a single script to exhaust the free-tier server or database.
 - **Defence in depth against XSS** — Vue escapes all rendered data, and names with `<`, `>` or control characters are rejected at the API anyway. (Someone did try `<svg onload=alert(document.domain)>` on the live demo — it rendered as plain text.)
 - **Real session revocation** — JWTs carry a per-user version number checked on every request, so a deactivation or password reset cuts off existing sessions immediately rather than when the token expires.
 - **Login monitoring without exposing visitors** — the super admin login is public, so IPs are masked, browser details shortened and the "You" tag worked out on the server; full values never reach the browser. Kept for 30 days.
@@ -100,7 +100,7 @@ The backend follows a layered pattern: **route → controller → service**
 - **controller**: reads the request, calls a service, sends the response
 - **service**: contains the actual business logic / database query, including agency-scoping enforcement based on the requester's JWT
 
-A background simulator ticks every 3 seconds, positioning each active case's vehicle deterministically along the station→incident line based on the case's current status (not a random walk or time-based animation), and automatically progresses dispatched cases through their response lifecycle over time. The frontend polls this to create the "live" effect.
+A background simulator ticks every 3 seconds, positioning each active case's vehicle deterministically along the station→incident line based on the case's current status (not a random walk or time-based animation), and automatically progresses dispatched cases through their response lifecycle over time. To create the "live" effect, the dashboard page loads cases and vehicles together every 5 seconds and hands the same data to the map and the table. It slows down if the API says there are too many requests, and pauses while the tab is hidden or idle for 10 minutes.
 
 On the frontend, each page component is its own lazily-loaded route chunk (only the Login page is in the initial bundle), and the two heaviest libraries — ExcelJS and html2canvas — are dynamically imported only inside the export code paths that actually use them, rather than shipped to every visitor upfront.
 
@@ -155,7 +155,7 @@ npm run dev              # http://localhost:5173
 
 ## Testing
 
-The API has an automated test suite (Vitest + Supertest, 146 tests) covering authentication, login errors and session revocation, agency-scoped access control, super-admin-only endpoints, dispatch authorization, demo-account protection and self-repair, input validation, report date-range and pagination limits, idle detection, visitor privacy, Malaysia-time report days and hours, search, the case lifecycle (including recovery after a restart), automatic dispatch, the dispatch queue, the background incident generator, and keeping simulated cases out of Reports. By default each test file runs against its own throwaway in-memory SQLite database. It never touches `data/dev.sqlite` or any real database.
+The API has an automated test suite (Vitest + Supertest, 152 tests) covering authentication, login errors and session revocation, agency-scoped access control, super-admin-only endpoints, dispatch authorization, demo-account protection and self-repair, input validation, report date-range and pagination limits, idle detection, visitor privacy, Malaysia-time report days and hours, search, the case lifecycle (including recovery after a restart), automatic dispatch, the dispatch queue, the background incident generator, and keeping simulated cases out of Reports. By default each test file runs against its own throwaway in-memory SQLite database. It never touches `data/dev.sqlite` or any real database.
 
 ```sh
 cd api
@@ -168,7 +168,7 @@ To run the same tests on PostgreSQL, set `TEST_DATABASE_URL` to an empty local d
 TEST_DATABASE_URL=postgres://postgres:yourpassword@localhost:5432/eod_test npm test
 ```
 
-The UI has a small test for the login error messages, run with Node's built-in test runner (`cd ui && npm test`).
+The UI has small tests for the login error messages and the dashboard's refresh timing, run with Node's built-in test runner (`cd ui && npm test`).
 
 GitHub Actions runs the test suite on both SQLite and PostgreSQL, plus the UI tests and a production build of the UI, on every push to `main` and on every pull request.
 

@@ -81,10 +81,8 @@
       </div>
     </div>
 
-    <p v-if="error && cases.length > 0" class="text-xs text-red-500 mb-2">⚠️ {{ error }} Showing last loaded data.</p>
-
-    <LoadingSpinner v-if="loading" />
-    <ErrorBanner v-else-if="error && cases.length === 0" :message="error" @retry="fetchCases" />
+    <ErrorBanner v-if="!loaded && loadError" :message="loadError" @retry="emit('retry')" />
+    <LoadingSpinner v-else-if="!loaded" />
     <div v-else class="flex-1 overflow-y-auto rb-table-scroll">
     <table class="rb-manifest rb-cases-table">
       <thead>
@@ -157,7 +155,7 @@
     </table>
     </div>
 
-    <div v-if="!loading" class="rb-table-foot">
+    <div v-if="loaded" class="rb-table-foot">
       <span>Showing {{ rangeStart }}–{{ rangeEnd }} of {{ displayCases.length }} cases</span>
       <div class="rb-pager">
         <label>Per page
@@ -176,17 +174,22 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
-import { usePolling } from "../composables/usePolling";
+import { ref, computed, watch, nextTick, onUnmounted } from "vue";
 import { caseService } from "../services/caseService";
-import { vehicleService } from "../services/vehicleService";
 import { useAuthStore } from "../stores/auth";
 import { formatDateTime } from "../utils/formatDate";
+import { filterCases } from "../utils/liveFeed";
 import LoadingSpinner from "./LoadingSpinner.vue";
 import ErrorBanner from "./ErrorBanner.vue";
 import StatusStepper from "./StatusStepper.vue";
 
 const props = defineProps({
+  // Live data shared with the map (see useLiveData.js), before any filter.
+  allCases: { type: Array, required: true },
+  vehicles: { type: Array, required: true },
+  loaded: { type: Boolean, default: false },
+  loadError: { type: String, default: "" }, // shown here only until the first load succeeds
+  refresh: { type: Function, required: true },
   // Composite "id:timestamp" string — the timestamp guarantees a fresh value
   // even when the same case is clicked twice in a row, so the watcher fires.
   focusedCaseId: { type: String, default: null },
@@ -200,15 +203,14 @@ const props = defineProps({
 // Matches the agency colors used on the map/legend elsewhere in the app.
 const AGENCY_COLORS = { KKM: "#B3261E", PDRM: "#1F5C99", JBPM: "#D9720A" };
 
-const emit = defineEmits(["show-on-map"]);
+const emit = defineEmits(["show-on-map", "retry"]);
 
 const authStore = useAuthStore();
 const isSuperAdmin = computed(() => authStore.user?.role === "super_admin");
 
-const cases = ref([]);
-const vehicles = ref([]);
 const agencyFilter = defineModel("agencyFilter", { default: "" });
 const statusFilter = defineModel("statusFilter", { default: "" });
+const cases = computed(() => filterCases(props.allCases, { agencyCode: agencyFilter.value, status: statusFilter.value }));
 // Client-side "any non-closed status" filter — separate from statusFilter,
 // which only supports one exact status at a time via the dropdown.
 const activeOnly = ref(false);
@@ -219,8 +221,6 @@ const activeOnly = ref(false);
 // the default DESC state.
 const sortField = ref(null);
 const sortOrder = ref("ASC");
-const loading = ref(true);
-const error = ref(null);
 const highlightedCaseId = ref(null);
 const rowRefs = {};
 let highlightTimeout;
@@ -236,31 +236,7 @@ const registerRowRef = (id, el) => {
   else delete rowRefs[id]; // row scrolled off the current page and unmounted
 };
 
-const fetchCases = async () => {
-  try {
-    cases.value = await caseService.getAll({
-      agencyCode: agencyFilter.value || undefined,
-      status: statusFilter.value || undefined,
-    });
-    error.value = null;
-  } catch (err) {
-    error.value = "Failed to load cases.";
-  } finally {
-    loading.value = false;
-  }
-};
-
-const fetchVehicles = async () => {
-  try {
-    vehicles.value = await vehicleService.getAll();
-  } catch (err) {
-    // Non-critical — the table still renders fine without vehicle enrichment,
-    // just falling back to "—" for Station/Vehicle ID.
-    console.error("Failed to load vehicles:", err);
-  }
-};
-
-const assignedVehicleFor = (c) => vehicles.value.find((v) => v.id === c.vehicleId);
+const assignedVehicleFor = (c) => props.vehicles.find((v) => v.id === c.vehicleId);
 
 // Reflects whatever the current agency/status filters already narrowed down
 // to — so picking a single status like "Dispatched" naturally shows all of
@@ -297,7 +273,7 @@ const displayCases = computed(() => {
   const field = sortField.value ?? DEFAULT_SORT_FIELD;
   const order = sortField.value ? sortOrder.value : DEFAULT_SORT_ORDER;
   const dir = order === "ASC" ? 1 : -1;
-  const source = activeOnly.value ? cases.value.filter((c) => c.status !== "closed") : cases.value;
+  const source = filterCases(cases.value, { activeOnly: activeOnly.value });
   return [...source].sort((a, b) => {
     const va = sortValue(a, field);
     const vb = sortValue(b, field);
@@ -319,7 +295,7 @@ const rangeEnd = computed(() => Math.min(page.value * pageSize.value, displayCas
 const formatCreatedAt = (createdAt) => formatDateTime(createdAt, { includeYear: false });
 
 // Elapsed time since creation, for active cases — refreshes automatically on
-// every 5s poll since fetchCases() replaces the cases array each time.
+// every live refresh, since each one replaces the cases array.
 const formatDuration = (createdAt) => {
   const totalMinutes = Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000);
   const days = Math.floor(totalMinutes / 1440);
@@ -331,8 +307,8 @@ const formatDuration = (createdAt) => {
 };
 
 // Re-evaluated on every render, so the badge naturally disappears once the
-// case ages past 5 minutes — no separate timer needed since the 5s poll
-// already re-renders the table regularly.
+// case ages past 5 minutes — no separate timer needed since each live
+// refresh already re-renders the table regularly.
 const NEW_THRESHOLD_MS = 5 * 60 * 1000;
 const isNew = (c) => Date.now() - new Date(c.createdAt).getTime() < NEW_THRESHOLD_MS;
 
@@ -418,7 +394,7 @@ const handleSimulate = async () => {
             agencyCode: result.agencyCode,
           }
     );
-    await fetchCases();
+    await props.refresh();
   } catch (err) {
     showSimulateToast({
       title: "Couldn't simulate a new case",
@@ -437,7 +413,6 @@ const jumpToCase = async (caseId) => {
   agencyFilter.value = "";
   statusFilter.value = "";
   activeOnly.value = false;
-  await fetchCases();
   await nextTick();
 
   const index = displayCases.value.findIndex((c) => c.id === caseId);
@@ -470,8 +445,6 @@ watch(statusFilter, (value) => {
   if (value) activeOnly.value = false;
 });
 
-watch([agencyFilter, statusFilter], fetchCases);
-
 // Jump back to page 1 whenever the filtered/sorted set changes shape, and
 // clamp down if a background poll shrinks the result set out from under
 // whatever page the user was on (e.g. a case's status moved it out of view).
@@ -482,16 +455,6 @@ watch(totalPages, () => {
   if (page.value > totalPages.value) page.value = totalPages.value;
 });
 
-const startPolling = usePolling(() => {
-  fetchCases();
-  fetchVehicles();
-}, 5000);
-
-onMounted(() => {
-  fetchCases();
-  fetchVehicles();
-  startPolling();
-});
 onUnmounted(() => {
   clearTimeout(highlightTimeout);
   clearTimeout(simulateToastTimeout);

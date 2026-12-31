@@ -8,12 +8,12 @@
     </div>
     <div class="relative">
       <div id="map" style="height: 500px; width: 100%;" class="rb-map-surface"></div>
-      <div v-if="mapLoading" class="absolute inset-0 flex items-center justify-center bg-white/70 rounded">
-        <ErrorBanner v-if="error" :message="error" @retry="loadInitialData" />
+      <!-- An error needs a z-index above Leaflet's own layers (up to 1000), or the map hides it. -->
+      <div v-if="mapLoading" class="absolute inset-0 flex items-center justify-center bg-white/70 rounded" :style="initialError ? { zIndex: 1001 } : {}">
+        <ErrorBanner v-if="initialError" :message="initialError" @retry="retryInitialLoad" />
         <LoadingSpinner v-else />
       </div>
     </div>
-    <p v-if="error && !mapLoading" class="text-xs text-red-500 mt-2">⚠️ {{ error }} Showing last loaded data.</p>
 
     <div class="rb-map-legend">
       <span v-if="showAgency('KKM')" class="flex items-center gap-1.5 transition-opacity" :class="{ 'opacity-30': !anyStationTypeVisible('hospital') }">
@@ -66,17 +66,19 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { usePolling } from "../composables/usePolling";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { vehicleService } from "../services/vehicleService";
-import { caseService } from "../services/caseService";
 import { stationService } from "../services/stationService";
 import { useAuthStore } from "../stores/auth";
 import LoadingSpinner from "./LoadingSpinner.vue";
 import ErrorBanner from "./ErrorBanner.vue";
 
 const props = defineProps({
+  // Live data shared with the table (see useLiveData.js), before any filter.
+  cases: { type: Array, required: true },
+  vehicles: { type: Array, required: true },
+  loaded: { type: Boolean, default: false },
+  loadError: { type: String, default: "" }, // shown here only until the first load succeeds
   agencyFilter: { type: String, default: "" },
   statusFilter: { type: String, default: "" },
   // Composite "id:timestamp" string set by the table's "Show on map" button —
@@ -96,7 +98,7 @@ const showAgency = (code) =>
 // fixed number (its legend row can wrap depending on how many agencies are
 // visible), so this reports whatever it actually ends up being rather than
 // the sibling guessing at a constant.
-const emit = defineEmits(["focus-case", "panel-height"]);
+const emit = defineEmits(["focus-case", "panel-height", "retry"]);
 
 const mapCardRef = ref(null);
 let map;
@@ -104,8 +106,11 @@ const vehicleMarkers = {};
 const incidentMarkers = {};
 const stationMarkers = {};
 const routeLines = {};
-const mapLoading = ref(true);
-const error = ref(null);
+const stationsLoaded = ref(false);
+const stationsError = ref("");
+// Covers the map until the stations and the first live data have arrived.
+const mapLoading = computed(() => !stationsLoaded.value || !props.loaded);
+const initialError = computed(() => stationsError.value || (props.loaded ? "" : props.loadError));
 
 const DEFAULT_CENTER = [3.139, 101.6869];
 const DEFAULT_ZOOM = 11;
@@ -403,9 +408,8 @@ const renderStations = async () => {
   });
 };
 
-const renderIncidents = async () => {
-  const cases = await caseService.getAll();
-  const activeCases = cases.filter((c) => c.status !== "closed");
+const renderIncidents = () => {
+  const activeCases = props.cases.filter((c) => c.status !== "closed");
   activeCasesData.value = activeCases;
 
   const activeIds = new Set(activeCases.map((c) => c.id));
@@ -413,7 +417,7 @@ const renderIncidents = async () => {
   // Only remove markers for incidents that genuinely dropped off (e.g. just
   // closed) — existing markers are updated in place, never destroyed and
   // recreated, so their current opacity is preserved between polls instead
-  // of flashing back to full opacity every 3 seconds.
+  // of flashing back to full opacity on every refresh.
   Object.keys(incidentMarkers).forEach((id) => {
     if (!activeIds.has(Number(id))) {
       map.removeLayer(incidentMarkers[id]);
@@ -474,7 +478,7 @@ const renderIncidents = async () => {
 // Adds/updates/removes vehicle markers and route lines to match exactly
 // visibleVehicleIds, using already-cached data (no fetch). Called both after
 // a fresh poll and immediately on any focus change, so hiding/revealing
-// vehicles never waits for the next 3s poll tick.
+// vehicles never waits for the next refresh.
 const syncVehicleMarkers = () => {
   const visibleIds = visibleVehicleIds.value;
   // Route line reflects the CASE's status, not the vehicle's — an "open" case's
@@ -540,50 +544,46 @@ const syncVehicleMarkers = () => {
     });
 };
 
-const renderVehicles = async (activeCases) => {
-  const allVehicles = await vehicleService.getAll();
+const renderVehicles = (activeCases) => {
   const linkedVehicleIds = new Set(activeCases.map((c) => c.vehicleId).filter(Boolean));
-  activeVehiclesData.value = allVehicles.filter((v) => linkedVehicleIds.has(v.id));
+  activeVehiclesData.value = props.vehicles.filter((v) => linkedVehicleIds.has(v.id));
   syncVehicleMarkers();
 };
 
-const refresh = async () => {
+const renderLiveData = () => {
+  if (mapLoading.value) return;
+  const activeCases = renderIncidents();
+  renderVehicles(activeCases);
+
+  // Auto-clear focus if the focused incident/station's story is no longer active
+  if (focus.value?.type === "incident" && !activeCasesData.value.some((c) => c.id === focus.value.id)) {
+    clearFocus();
+  } else if (
+    focus.value?.type === "station" &&
+    !activeVehiclesData.value.some((v) => v.stationId === focus.value.id)
+  ) {
+    clearFocus();
+  }
+
+  applyOpacity();
+};
+watch(() => props.cases, renderLiveData);
+
+// Stations never change, so they're only loaded once.
+const loadStations = async () => {
+  stationsError.value = "";
   try {
-    const activeCases = await renderIncidents();
-    await renderVehicles(activeCases);
-
-    // Auto-clear focus if the focused incident/station's story is no longer active
-    if (focus.value?.type === "incident" && !activeCasesData.value.some((c) => c.id === focus.value.id)) {
-      clearFocus();
-    } else if (
-      focus.value?.type === "station" &&
-      !activeVehiclesData.value.some((v) => v.stationId === focus.value.id)
-    ) {
-      clearFocus();
-    }
-
-    applyOpacity();
-    error.value = null;
+    await renderStations();
+    stationsLoaded.value = true;
+    renderLiveData();
   } catch (err) {
-    // On a background poll failure, keep showing whatever was last rendered
-    // rather than clearing the map — only the initial load treats this as
-    // blocking (see loadInitialData).
-    error.value = "Failed to refresh map data.";
-  } finally {
-    mapLoading.value = false;
+    stationsError.value = "Failed to load map data.";
   }
 };
 
-const loadInitialData = async () => {
-  try {
-    error.value = null;
-    await renderStations();
-  } catch (err) {
-    error.value = "Failed to load map data.";
-    mapLoading.value = false;
-    return;
-  }
-  await refresh();
+const retryInitialLoad = () => {
+  if (!stationsLoaded.value) loadStations();
+  if (!props.loaded) emit("retry");
 };
 
 const addCoverageMask = () => {
@@ -656,8 +656,6 @@ let panelResizeObserver;
 // actually mean by "height".
 const emitPanelHeight = (entries) => emit("panel-height", entries[0].borderBoxSize[0].blockSize);
 
-const startPolling = usePolling(() => refresh(), 3000);
-
 onMounted(async () => {
   map = L.map("map").setView(DEFAULT_CENTER, DEFAULT_ZOOM);
   map.on("moveend", checkViewChanged);
@@ -667,9 +665,7 @@ onMounted(async () => {
   }).addTo(map);
 
   addCoverageMask();
-  await loadInitialData();
-
-  startPolling();
+  await loadStations();
 
   const mapEl = document.getElementById("map");
   resizeObserver = new ResizeObserver(handleMapResize);
@@ -681,7 +677,7 @@ onMounted(async () => {
 
 // When the table's agency/status filter changes, drop any active click-focus
 // (it may no longer make sense against the new filter) and re-apply opacity
-// immediately rather than waiting for the next 3s poll.
+// immediately rather than waiting for the next refresh.
 watch([() => props.agencyFilter, () => props.statusFilter], () => {
   if (focus.value) clearFocus();
   else applyOpacity();

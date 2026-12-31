@@ -1,5 +1,9 @@
 import axios from "axios";
 
+// Long enough for the free-tier server to wake up (about a minute), but not
+// endless like the axios default. For requests a page can't work without.
+export const WAKE_UP_TIMEOUT_MS = 90 * 1000;
+
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
 });

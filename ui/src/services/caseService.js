@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, WAKE_UP_TIMEOUT_MS } from "./api";
 
 export const caseService = {
   async getAll({ agencyCode, status, sort, order } = {}) {
@@ -7,7 +7,7 @@ export const caseService = {
     if (status) params.status = status;
     if (sort) params.sort = sort;
     if (order) params.order = order;
-    const response = await api.get("/cases", { params });
+    const response = await api.get("/cases", { params, timeout: WAKE_UP_TIMEOUT_MS });
     return response.data.data;
   },
 

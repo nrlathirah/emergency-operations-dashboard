@@ -19,18 +19,15 @@ const dateRangeWhere = (startDate, endDate) => {
 // Simulated cases are left out unless asked for — every caller except the
 // Live Dashboard is a report, and simulated cases (which close in about a
 // minute) would distort its response-time figures.
-export const getAllCases = async ({ agencyCode, status, sort, order, includeAll, includeSimulated = false, startDate, endDate, search, category, priority } = {}) => {
+export const getAllCases = async ({ agencyCode, status, sort, order, includeAll, includeSimulated = false, recentClosedOnly = false, startDate, endDate, search, category, priority } = {}) => {
   const where = {};
   if (!includeSimulated) where.isSimulated = false;
-  if (status) {
-    // An explicit status filter (e.g. picked from the dropdown) is a
-    // deliberate drill-down — show every matching case, regardless of age.
-    where.status = status;
-  } else if (!includeAll) {
+  if (status) where.status = status;
+  if (recentClosedOnly || (!status && !includeAll)) {
     // Default Live Dashboard scope: active cases stay visible no matter how
     // old they are, but closed cases only stick around for 24h afterward —
     // otherwise the list grows unbounded as cases pile up day after day.
-    // Reports pass includeAll to see full retained history instead.
+    // Reports leave recentClosedOnly off to see full retained history.
     where[Op.or] = [
       { status: { [Op.ne]: "closed" } },
       { status: "closed", updatedAt: { [Op.gte]: new Date(Date.now() - CLOSED_RETENTION_MS) } },
