@@ -11,6 +11,9 @@ export const login = async (req, res, next) => {
     });
     res.status(200).json(result);
   } catch (error) {
+    // Only a wrong login is a 401. Anything else (e.g. the database is down)
+    // goes to the error handler, which hides internal details behind a 500.
+    if (error.statusCode !== 401) return next(error);
     res.status(401).json({ message: error.message });
   }
 };

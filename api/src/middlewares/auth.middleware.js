@@ -10,9 +10,14 @@ export const authenticate = async (req, res, next) => {
 
   const token = authHeader.split(" ")[1];
 
+  let decoded; // { id, role, agencyId, agencyCode, tokenVersion }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET); // { id, role, agencyId, agencyCode, tokenVersion }
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    return res.status(401).json({ message: "Invalid or expired token" });
+  }
 
+  try {
     // A valid signature only proves the token was genuinely issued at some
     // point — it says nothing about whether it's since been revoked (a
     // password reset, a deactivation). Comparing against the user's current
@@ -28,10 +33,12 @@ export const authenticate = async (req, res, next) => {
     // (see activity.util.js) — anonymous traffic like bots and scanners
     // probing /api never wakes the background jobs or the database.
     markActivity();
-    next();
   } catch (error) {
-    return res.status(401).json({ message: "Invalid or expired token" });
+    // The session couldn't be checked (e.g. the database is down), which
+    // doesn't mean it's invalid. A 401 here would log the user out.
+    return next(error);
   }
+  next();
 };
 
 // Must run after authenticate — relies on req.user already being set.

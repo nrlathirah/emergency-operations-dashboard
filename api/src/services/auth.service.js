@@ -2,6 +2,12 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User, Agency } from "#models/index.js";
 import { recordLoginEvent } from "#services/loginEvent.service.js";
+import { AppError } from "#utils/AppError.js";
+
+// Checked when there's no active account, so an unknown email takes as long to
+// reject as a wrong password. It's the hash of a random value nobody knows, and
+// its cost (10) must match the one in user.model.js.
+const DUMMY_PASSWORD_HASH = "$2b$10$TDt0kABQMl2nwGDWc/T1NeqG3YOq/Mq8op5W6Qj0W5NJMPcuk3P.e";
 
 export const login = async ({ email, password, ip, userAgent }) => {
   const user = await User.scope("withPassword").findOne({
@@ -9,10 +15,12 @@ export const login = async ({ email, password, ip, userAgent }) => {
     include: [{ model: Agency, attributes: ["code", "name"] }],
   });
 
-  const isValid = !!user && user.status === "active" && (await bcrypt.compare(password, user.password));
+  const isActive = user?.status === "active";
+  const passwordMatches = await bcrypt.compare(password, isActive ? user.password : DUMMY_PASSWORD_HASH);
+  const isValid = isActive && passwordMatches;
   await recordLoginEvent({ user, success: isValid, ip, userAgent });
   if (!isValid) {
-    throw new Error("Invalid email or password");
+    throw new AppError("Invalid email or password", 401);
   }
 
   await user.update({ lastLoginAt: new Date() });

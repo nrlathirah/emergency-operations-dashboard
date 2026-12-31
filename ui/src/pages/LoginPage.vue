@@ -44,7 +44,7 @@
         </svg>
         {{ loading ? "Logging in…" : "Log In" }}
       </button>
-      <p v-if="loading" class="text-center text-[11px] text-gray-400 -mt-3">First login can take up to a minute if the server was idle.</p>
+      <p v-if="showSlowNotice" class="text-center text-[11px] text-gray-400 -mt-3">The server may be waking up. This can take up to a minute.</p>
 
       <div class="pt-1">
         <p class="text-center text-[11px] text-gray-400 mb-2">Quick login for demo purposes</p>
@@ -130,12 +130,15 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { authService } from "../services/authService";
+import { getLoginErrorMessage } from "../utils/loginError";
 import PasswordInput from "../components/PasswordInput.vue";
 
 const email = ref("");
 const password = ref("");
 const error = ref("");
 const loading = ref(false);
+const showSlowNotice = ref(false);
+const SLOW_NOTICE_AFTER_MS = 3000; // a normal login is faster, so it never flashes up
 const router = useRouter();
 const authStore = useAuthStore();
 
@@ -158,12 +161,15 @@ const handleLogin = async () => {
   if (loading.value) return; // guard against a duplicate submit sneaking in
   error.value = "";
   loading.value = true;
+  const slowNoticeTimer = setTimeout(() => (showSlowNotice.value = true), SLOW_NOTICE_AFTER_MS);
   try {
     await authStore.login(email.value, password.value);
     router.push(authStore.user?.mustChangePassword ? "/change-password-required" : "/");
   } catch (err) {
-    error.value = "Invalid email or password. Please try again.";
+    error.value = getLoginErrorMessage(err);
   } finally {
+    clearTimeout(slowNoticeTimer);
+    showSlowNotice.value = false;
     loading.value = false;
   }
 };
