@@ -25,6 +25,8 @@ const routes = [
     meta: { requiresAuth: true, requiresSuperAdmin: true },
   },
   { path: "/reports", name: "reports", component: () => import("../pages/ReportsPage.vue"), meta: { requiresAuth: true } },
+  // Any other address. No requiresAuth, so logged-out visitors see it too.
+  { path: "/:pathMatch(.*)*", name: "not-found", component: () => import("../pages/NotFoundPage.vue") },
 ];
 
 export const router = createRouter({
